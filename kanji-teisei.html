@@ -67,6 +67,24 @@ button:disabled{opacity:.4;cursor:default}
 .ansrow .note{font-size:12.5px;color:var(--ink-soft);flex:1}
 .qbtns{display:flex;gap:8px;margin-top:18px}
 .qbtns button{flex:1;padding:13px 8px}
+/* 縦書き2問 */
+.guide{font-size:13.5px;color:var(--ink-soft);margin:0 2px 8px;text-align:center}
+.pair{display:flex;flex-direction:row-reverse;gap:10px;justify-content:center}
+.qc{flex:1 1 0;min-width:0;max-width:330px;background:var(--surface);border:1.5px solid var(--border-soft);border-radius:16px;padding:8px 6px 10px;display:flex;flex-direction:column;align-items:center}
+.qno{font-size:14px;font-weight:bold;color:var(--deep);align-self:flex-end;margin-right:6px}
+.qc .vt{writing-mode:vertical-rl;-webkit-writing-mode:vertical-rl;height:min(54vh,470px);font-size:21px;line-height:1.8;letter-spacing:.08em;margin:6px auto 4px;font-family:"Hiragino Mincho ProN","Yu Mincho","YuMincho","Noto Serif CJK JP","Noto Serif JP","IPAexMincho","IPAMincho",serif}
+.qc .vt .err.on{color:var(--ng);font-weight:bold;background:var(--ng-bg);border-radius:4px}
+.qa{width:100%;text-align:center;border-top:1px dashed var(--border-soft);padding-top:8px;margin-top:4px}
+.qa .big{font-size:15px;color:var(--ink-soft)}
+.qa .big b{font-size:28px;color:var(--ng);margin:0 2px}
+.qa .big b.r{color:var(--ok)}
+.chk{display:flex;align-items:center;justify-content:center;gap:6px;margin:8px auto 0;padding:7px 10px;border-radius:12px;background:var(--off-bg);border:1.5px solid var(--off-bd);color:#2b5f8f;font-size:14px;cursor:pointer;user-select:none;-webkit-user-select:none}
+.chk input{display:none}
+.chk .bx{width:20px;height:20px;border-radius:5px;border:2px solid var(--off-bd);background:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:bold;color:#fff;font-size:15px}
+.chk.on{background:var(--ng-bg);border-color:var(--ng);color:var(--ng);font-weight:bold}
+.chk.on .bx{background:var(--ng);border-color:var(--ng)}
+.chk.on .bx::after{content:"✓"}
+.res .chk{margin:0 0 0 auto;flex:0 0 auto;padding:4px 8px;font-size:12.5px}
 /* 結果 */
 .score{text-align:center;margin:8px 0}
 .score .big{font-size:46px;font-weight:bold;color:var(--deep);line-height:1.1}
@@ -113,7 +131,7 @@ textarea{width:100%;min-height:90px;font-size:12px;border:1.5px solid var(--bord
 <!-- ===== トップ ===== -->
 <section id="vTop">
   <h1>📝 学習空間 漢字訂正テスト 📝</h1>
-  <p class="sub">文の中のまちがった漢字をタップして、正しい漢字を書こう（1回10問・全10回）</p>
+  <p class="sub">まちがっている漢字を見つけて、正しい漢字をノートに書こう。「解答」で答え合わせ（1回10問・全10回）</p>
 
   <div class="card">
     <p class="lbl">いま何週目？（記録とグラフは週ごとに分かれます）</p>
@@ -137,17 +155,9 @@ textarea{width:100%;min-height:90px;font-size:12px;border:1.5px solid var(--bord
 <section id="vQuiz" hidden>
   <div class="qhead"><span class="t" id="qTitle"></span><button id="qQuit">中断</button></div>
   <div class="prog"><i id="qProg"></i></div>
-  <div class="sent" id="qSent"></div>
-  <p class="step"><b>①</b> まちがっている漢字をタップ　<b>②</b> 正しい漢字を書く</p>
-  <div class="ansrow">
-    <div class="box" id="qTap">？</div><span class="arrow">→</span>
-    <input id="qInp" maxlength="2" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="正">
-    <span class="note">「正」の字を1字入力</span>
-  </div>
-  <div class="qbtns">
-    <button id="qSkip">わからない</button>
-    <button id="qNext" class="main" disabled>次へ</button>
-  </div>
+  <p class="guide" id="qGuide">まちがっている漢字を1字見つけて、正しい漢字をノートに書こう</p>
+  <div class="pair" id="qPair"></div>
+  <div class="qbtns"><button id="qAns" class="main">解答</button><button id="qNext" class="main" hidden>次の2問へ</button></div>
 </section>
 
 <!-- ===== 結果 ===== -->
@@ -256,37 +266,44 @@ function renderTop(){
 }
 $('weekNext').onclick = () => { DB.week += 1; save(); renderTop(); toast(DB.week + '週目スタート！'); };
 
-/* ---------- テスト ---------- */
-let Q = null; // {kind:'set'|'note', set, list:[q], i, ans:[{tap, inp}]}
-function startSet(s){ Q = { kind:'set', set:s, list:SETS[s-1].slice(), i:0, ans:[] }; showQ(); show('vQuiz'); }
-function startList(list, title){ Q = { kind:'note', set:0, title, list, i:0, ans:[] }; showQ(); show('vQuiz'); }
-let cur = { tap:null, tapIdx:-1 };
-function showQ(){
-  const q = Q.list[Q.i];
-  $('qTitle').textContent = (Q.kind === 'set' ? `第${Q.set}回（${DB.week}週目）` : Q.title) + `　${Q.i + 1} / ${Q.list.length}`;
-  $('qProg').style.width = (Q.i / Q.list.length * 100) + '%';
-  cur = { tap:null, tapIdx:-1 };
-  $('qSent').innerHTML = [...q.t].map((c, i) => isKanji(c) ? `<span class="k" data-i="${i}">${esc(c)}</span>` : esc(c)).join('');
-  $('qSent').querySelectorAll('.k').forEach(el => el.onclick = () => {
-    $('qSent').querySelectorAll('.k.sel').forEach(x => x.classList.remove('sel'));
-    if(cur.tapIdx === +el.dataset.i){ cur = { tap:null, tapIdx:-1 }; }
-    else { el.classList.add('sel'); cur = { tap:el.textContent, tapIdx:+el.dataset.i }; }
-    $('qTap').textContent = cur.tap || '？'; upd();
-  });
-  $('qTap').textContent = '？'; $('qInp').value = ''; upd();
+/* ---------- テスト（縦書き2問ずつ・解答ボタン・自己チェック） ---------- */
+let Q = null; // {kind:'set'|'note', set, title, list:[q], page, checks:[bool], revealed}
+function startSet(s){ Q = { kind:'set', set:s, list:SETS[s-1].slice(), page:0, checks:[], revealed:false }; showPage(); show('vQuiz'); }
+function startList(list, title){ Q = { kind:'note', set:0, title, list, page:0, checks:[], revealed:false }; showPage(); show('vQuiz'); }
+const pages = () => Math.ceil(Q.list.length / 2);
+function chkHtml(on, attr){ return `<label class="chk${on ? ' on' : ''}" ${attr}><input type="checkbox"${on ? ' checked' : ''}><span class="bx"></span><span>まちがえた</span></label>`; }
+function bindChk(root, fn){ root.querySelectorAll('.chk').forEach(l => l.onclick = e => { e.preventDefault(); const on = !l.classList.contains('on'); l.classList.toggle('on', on); l.querySelector('input').checked = on; fn(l, on); }); }
+function showPage(){
+  const st = Q.page * 2, part = Q.list.slice(st, st + 2);
+  const head = Q.kind === 'set' ? `第${Q.set}回（${DB.week}週目）` : Q.title;
+  $('qTitle').textContent = `${head}　${st + 1}${part.length > 1 ? '・' + (st + 2) : ''} / ${Q.list.length}問`;
+  $('qProg').style.width = (Q.page / pages() * 100) + '%';
+  Q.revealed = false;
+  $('qPair').innerHTML = part.map((q, k) => {
+    const i = st + k, at = q.t.indexOf(q.w);
+    const vt = esc(q.t.slice(0, at)) + `<span class="err">${esc(q.w)}</span>` + esc(q.t.slice(at + 1));
+    return `<div class="qc"><div class="qno">（${i + 1}）</div><div class="vt">${vt}</div>
+      <div class="qa" hidden><div class="big">誤<b>${esc(q.w)}</b>→ 正<b class="r">${esc(q.r)}</b></div>${chkHtml(!!Q.checks[i], `data-i="${i}"`)}</div></div>`;
+  }).join('');
+  bindChk($('qPair'), (l, on) => { Q.checks[+l.dataset.i] = on; });
+  $('qGuide').textContent = 'まちがっている漢字を1字見つけて、正しい漢字をノートに書こう';
+  $('qAns').hidden = false; $('qNext').hidden = true;
+  window.scrollTo(0, 0);
 }
-function upd(){ $('qNext').disabled = !(cur.tap && $('qInp').value.trim()); }
-$('qInp').addEventListener('input', upd);
-$('qInp').addEventListener('keydown', e => { if(e.key === 'Enter' && !e.isComposing && !$('qNext').disabled){ e.preventDefault(); next(); } });
-$('qNext').onclick = next;
-$('qSkip').onclick = () => { Q.ans.push({ tap:'', inp:'' }); adv(); };
+$('qAns').onclick = () => {
+  Q.revealed = true;
+  $('qPair').querySelectorAll('.qa').forEach(x => x.hidden = false);
+  $('qPair').querySelectorAll('.err').forEach(x => x.classList.add('on'));
+  $('qGuide').textContent = 'まちがえた問題は「まちがえた」にチェック';
+  $('qAns').hidden = true; $('qNext').hidden = false;
+  $('qNext').textContent = Q.page + 1 >= pages() ? '結果を見る' : '次の2問へ';
+};
+$('qNext').onclick = () => { Q.page++; if(Q.page < pages()) showPage(); else finish(); };
 $('qQuit').onclick = () => { Q = null; renderTop(); show('vTop'); };
-function next(){ Q.ans.push({ tap:cur.tap, inp:$('qInp').value.trim() }); adv(); }
-function adv(){ Q.i++; if(Q.i < Q.list.length) showQ(); else finish(); }
 
 let LAST = null; // 直前の記録
 function finish(){
-  const items = Q.list.map((q, i) => { const a = Q.ans[i]; return { id:q.id, tap:a.tap, inp:a.inp, ok: a.tap === q.w && a.inp === q.r, fixed:false }; });
+  const items = Q.list.map((q, i) => ({ id:q.id, ok: !Q.checks[i] }));
   const rec = { at:Date.now(), date:today(), set:Q.set, week: Q.kind === 'set' ? DB.week : 0, kind:Q.kind, items, score: items.filter(x => x.ok).length, total: items.length };
   DB.attempts.push(rec);
   items.forEach(x => noteMark(x.id, x.ok));
@@ -305,18 +322,17 @@ function renderRes(){
   r.score = r.items.filter(x => x.ok).length;
   $('rScore').textContent = r.score; $('rTotal').textContent = r.total;
   const n = r.kind === 'set' ? setAttempts(r.set, null).length : 0;
-  $('rSub').textContent = r.kind === 'set' ? `第${r.set}回を解いたのは${n}回目です` : '';
+  $('rSub').textContent = (r.kind === 'set' ? `第${r.set}回を解いたのは${n}回目です。` : '') + 'チェックはここでも直せます';
   $('rList').innerHTML = r.items.map((x, i) => {
     const q = QMAP[x.id];
-    const you = x.tap ? `${esc(x.tap)} → ${esc(x.inp || '？')}` : 'わからない';
-    const fix = !x.ok || x.fixed ? `<button class="fix" data-i="${i}">${x.fixed ? '×にもどす' : '○にする'}</button>` : '';
-    return `<div class="res ${x.ok ? 'ok' : 'ng'}"><div class="top"><span class="mk">${x.ok ? '○' : '×'}</span><span class="tx">${i + 1}. ${markSent(q)}</span>${fix}</div>
-      <div class="ans">正解 <b>${esc(q.w)} → ${esc(q.r)}</b>　あなた ${you}</div></div>`;
+    return `<div class="res ${x.ok ? 'ok' : 'ng'}"><div class="top"><span class="mk">${x.ok ? '○' : '×'}</span><span class="tx">${i + 1}. ${markSent(q)}</span></div>
+      <div class="ans" style="display:flex;align-items:center;gap:8px">正解 <b>${esc(q.w)} → ${esc(q.r)}</b>${chkHtml(!x.ok, `data-i="${i}"`)}</div></div>`;
   }).join('');
-  $('rList').querySelectorAll('.fix').forEach(b => b.onclick = () => {
-    const x = r.items[+b.dataset.i];
-    if(x.fixed){ x.ok = false; x.fixed = false; noteMark(x.id, false); }
-    else { x.ok = true; x.fixed = true; const nn = DB.note[x.id]; if(nn){ nn.miss = Math.max(0, nn.miss - 1); if(nn.miss === 0) delete DB.note[x.id]; } }
+  bindChk($('rList'), (l, on) => {
+    const x = r.items[+l.dataset.i];
+    x.ok = !on;
+    if(on) noteMark(x.id, false);
+    else { const nn = DB.note[x.id]; if(nn){ nn.miss = Math.max(0, nn.miss - 1); if(nn.miss === 0) delete DB.note[x.id]; } }
     r.score = r.items.filter(y => y.ok).length; save(); renderRes();
   });
   const wrong = r.items.filter(x => !x.ok);
